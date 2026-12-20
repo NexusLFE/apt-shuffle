@@ -1,0 +1,1521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apartment Shuffle Choreography — Interactive 2D CAD Blueprint</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-cad: #071326;
+      --panel-cad: #0b1c36;
+      --border-cad: rgba(56, 189, 248, 0.28);
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #061021;
+      color: #e2f1ff;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Smooth SVG Furniture Transitions */
+    .furn-group {
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+    }
+    .furn-rect, .furn-circle {
+      transition: x 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  y 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  width 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  height 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  cx 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  cy 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  fill 0.35s ease,
+                  stroke 0.35s ease;
+    }
+
+    /* Marching Ants for Animated Path Arrows */
+    @keyframes march {
+      to {
+        stroke-dashoffset: -36;
+      }
+    }
+    .arrow-march {
+      stroke-dasharray: 12 6;
+      animation: march 0.85s linear infinite;
+    }
+
+    /* Subtle Pulse for Active Furniture */
+    @keyframes activeGlow {
+      0%, 100% { filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.75)); }
+      50% { filter: drop-shadow(0 0 13px rgba(251, 191, 36, 0.95)); }
+    }
+    .active-item {
+      animation: activeGlow 1.8s ease-in-out infinite;
+    }
+
+    /* Sparkling Mop / Clean Zone Pulse */
+    @keyframes cleanPulse {
+      0%, 100% { opacity: 0.24; }
+      50% { opacity: 0.48; }
+    }
+    .clean-zone-glow {
+      animation: cleanPulse 2.2s ease-in-out infinite;
+    }
+
+    /* Rotation Ring Pulse */
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Hide scrollbar for phase pill bar */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-400 selection:text-slate-950">
+
+  <!-- TOP HEADER & CONTROLS -->
+  <header class="sticky top-0 z-40 bg-[#061021]/95 backdrop-blur-md border-b border-sky-400/25 px-3 sm:px-5 py-2.5">
+    <div class="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand & Progress -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-sky-500/20 border border-sky-400/60 flex items-center justify-center text-sky-300 font-bold mono text-xs shrink-0">
+          CAD
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold tracking-wide text-white mono uppercase">
+              Apartment Shuffle Choreography
+            </h1>
+            <span id="progressBadge" class="text-[11px] font-bold mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+              0% DONE
+            </span>
+          </div>
+          <p class="text-[11px] text-sky-200/70 hidden sm:block">
+            2-Person Move • Curtain Hardware • Deep Clean Runbook (1" = 3px Orthographic)
+          </p>
+        </div>
+      </div>
+
+      <!-- Toolbar Buttons -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- Theme Toggle -->
+        <button id="themeToggleBtn" onclick="toggleTheme()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#0b1c36] hover:bg-sky-500/20 text-sky-200 border border-sky-400/35 flex items-center gap-1.5 transition cursor-pointer">
+          <span id="themeIcon">📐</span>
+          <span id="themeLabel">CAD Blueprint</span>
+        </button>
+
+        <!-- Auto-Play -->
+        <button id="autoPlayBtn" onclick="toggleAutoPlay()" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center gap-1.5 transition cursor-pointer shadow">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">Play Full Shuffle</span>
+        </button>
+
+        <!-- Tool Checklist Modal Trigger -->
+        <button onclick="toggleToolsModal(true)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#0b1c36] hover:bg-sky-500/20 text-sky-200 border border-sky-400/35 flex items-center gap-1.5 transition cursor-pointer">
+          <span>🧰</span>
+          <span class="hidden md:inline">Tools</span>
+          <span id="toolsCountBadge" class="mono text-[10px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300">0/8</span>
+        </button>
+
+        <!-- Sound Toggle -->
+        <button id="soundBtn" onclick="toggleSound()" title="Toggle UI Audio" class="p-1.5 rounded-lg text-xs bg-[#0b1c36] hover:bg-sky-500/20 text-sky-200 border border-sky-400/35 transition cursor-pointer">
+          🔊
+        </button>
+
+        <!-- Reset Progress -->
+        <button onclick="resetProgress()" title="Reset Checkoffs" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-[#0b1c36] hover:bg-rose-500/20 text-rose-300 border border-rose-400/30 transition cursor-pointer">
+          ↺
+        </button>
+      </div>
+    </div>
+
+    <!-- Phase Pill Bar + Live Progress Bar -->
+    <div class="max-w-[1680px] mx-auto mt-2.5 pt-2 border-t border-sky-400/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div id="phaseBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <!-- Populated by JS -->
+      </div>
+      <!-- Layer Toggles -->
+      <div class="flex items-center gap-2 text-[11px] mono shrink-0">
+        <label class="flex items-center gap-1 cursor-pointer text-sky-200/90 hover:text-white">
+          <input type="checkbox" id="toggleDims" checked onchange="render()" class="accent-sky-400 rounded cursor-pointer" />
+          <span>Dims</span>
+        </label>
+        <label class="flex items-center gap-1 cursor-pointer text-sky-200/90 hover:text-white">
+          <input type="checkbox" id="toggleCurtainGap" checked onchange="render()" class="accent-amber-400 rounded cursor-pointer" />
+          <span>6" Curtain Gap</span>
+        </label>
+        <label class="flex items-center gap-1 cursor-pointer text-sky-200/90 hover:text-white">
+          <input type="checkbox" id="toggleGhosts" checked onchange="render()" class="accent-emerald-400 rounded cursor-pointer" />
+          <span>Ghost + Arrows</span>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE: 70% BLUEPRINT / 30% RUNBOOK PANEL -->
+  <main class="max-w-[1680px] w-full mx-auto flex-grow p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- LEFT: INTERACTIVE 2D CAD BLUEPRINT CANVAS (8 of 12 cols on desktop) -->
+    <section class="lg:col-span-8 flex flex-col gap-2.5">
+
+      <!-- Room Status HUD -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div class="bg-[#0b1c36] border border-sky-400/25 rounded-lg px-3 py-1.5 flex items-center justify-between">
+          <span class="text-[10px] uppercase tracking-wider text-sky-300/80 mono">Den</span>
+          <span id="hudDen" class="text-[11px] font-bold mono text-amber-300">OCCUPIED</span>
+        </div>
+        <div class="bg-[#0b1c36] border border-sky-400/25 rounded-lg px-3 py-1.5 flex items-center justify-between">
+          <span class="text-[10px] uppercase tracking-wider text-sky-300/80 mono">Living Rm</span>
+          <span id="hudLiving" class="text-[11px] font-bold mono text-amber-300">OCCUPIED</span>
+        </div>
+        <div class="bg-[#0b1c36] border border-sky-400/25 rounded-lg px-3 py-1.5 flex items-center justify-between">
+          <span class="text-[10px] uppercase tracking-wider text-sky-300/80 mono">Kitchen Aisle</span>
+          <span id="hudKitchen" class="text-[11px] font-bold mono text-sky-300">1 ITEM</span>
+        </div>
+        <div class="bg-[#0b1c36] border border-sky-400/25 rounded-lg px-3 py-1.5 flex items-center justify-between">
+          <span class="text-[10px] uppercase tracking-wider text-sky-300/80 mono">Corridor</span>
+          <span id="hudCorridor" class="text-[11px] font-bold mono text-sky-300">BENCH</span>
+        </div>
+      </div>
+
+      <!-- SVG Blueprint Container (Swipeable on Mobile) -->
+      <div id="svgContainer" class="relative rounded-xl border border-sky-400/35 overflow-hidden shadow-2xl bg-[#0b1c36] transition-colors duration-300">
+        <!-- Confetti Canvas Overlay (Step 16) -->
+        <canvas id="confettiCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
+
+        <svg id="blueprintSvg" viewBox="0 0 960 680" class="w-full h-auto block select-none" role="img" aria-label="Interactive 2D CAD Apartment Shuffle Blueprint">
+          <defs>
+            <!-- CAD Minor & Major Grid Patterns -->
+            <pattern id="cadGridMinor" width="18" height="18" patternUnits="userSpaceOnUse">
+              <path d="M 18 0 L 0 0 0 18" fill="none" stroke="rgba(141, 198, 255, 0.08)" stroke-width="0.8"/>
+            </pattern>
+            <pattern id="cadGridMajor" width="90" height="90" patternUnits="userSpaceOnUse">
+              <rect width="90" height="90" fill="url(#cadGridMinor)"/>
+              <path d="M 90 0 L 0 0 0 90" fill="none" stroke="rgba(141, 198, 255, 0.17)" stroke-width="1.2"/>
+            </pattern>
+
+            <!-- Floor View Dark Walnut Plank Pattern -->
+            <pattern id="woodFloorPattern" width="72" height="18" patternUnits="userSpaceOnUse">
+              <rect width="72" height="18" fill="#2c1e16"/>
+              <path d="M 0 0 L 72 0 M 0 9 L 72 9" stroke="#221610" stroke-width="1"/>
+              <path d="M 24 0 L 24 9 M 58 9 L 58 18" stroke="#20140e" stroke-width="1"/>
+            </pattern>
+
+            <!-- Rug Pattern -->
+            <pattern id="rugPattern" width="24" height="24" patternUnits="userSpaceOnUse">
+              <rect width="24" height="24" fill="#d9d2c5" fill-opacity="0.22"/>
+              <path d="M12 2 L22 12 L12 22 L2 12 Z" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-opacity="0.45"/>
+            </pattern>
+
+            <!-- Arrowhead Marker -->
+            <marker id="arrowHeadCyan" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker id="arrowHeadAmber" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#fbbf24" />
+            </marker>
+          </defs>
+
+          <!-- Background -->
+          <rect id="svgBg" x="0" y="0" width="960" height="680" fill="#0b1c36" />
+          <rect id="svgGrid" x="0" y="0" width="960" height="680" fill="url(#cadGridMajor)" />
+
+          <!-- Outer CAD Frame -->
+          <rect x="10" y="10" width="940" height="660" fill="none" stroke="rgba(141,198,255,0.35)" stroke-width="1.5" />
+
+          <!-- MAIN ROOM GROUP (origin offset ox=42, oy=42; 1 inch = 3px) -->
+          <g id="roomGroup" transform="translate(42, 42)">
+
+            <!-- L-Shaped Room Floor Polygon -->
+            <!-- (0,0)->(166,0)->(166,74)->(292,74)->(292,202)->(0,202) * 3 -->
+            <polygon id="roomFloor"
+              points="0,0 498,0 498,222 876,222 876,606 0,606"
+              fill="#0e2444" stroke="none" />
+
+            <!-- Zone Watermark Labels -->
+            <text x="240" y="340" text-anchor="middle" fill="rgba(148,163,184,0.16)" font-family="JetBrains Mono" font-size="22" font-weight="700" letter-spacing="4">LIVING ROOM</text>
+            <text x="687" y="420" text-anchor="middle" fill="rgba(148,163,184,0.16)" font-family="JetBrains Mono" font-size="22" font-weight="700" letter-spacing="4">DEN</text>
+            <text x="339" y="72" text-anchor="middle" fill="rgba(148,163,184,0.18)" font-family="JetBrains Mono" font-size="13" font-weight="700" letter-spacing="2">44" KITCHEN AISLE</text>
+
+            <!-- Top-Right Off-Room Staging Box (x=174..292, y=0..64 -> 522..876, 0..192) -->
+            <g id="outsideBuffer">
+              <rect x="522" y="0" width="354" height="192" rx="6" fill="rgba(15, 36, 68, 0.72)" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4" />
+              <text x="699" y="22" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="11" font-weight="700">
+                OUTSIDE BUFFER (Bed / Landing / Hallway)
+              </text>
+              <text x="699" y="37" text-anchor="middle" fill="rgba(186,230,253,0.65)" font-family="Inter" font-size="9.5">
+                Staged ELVARLI boxes &amp; cleared electronics
+              </text>
+            </g>
+
+            <!-- CLEAN / MOP ZONE OVERLAYS (Pause 1 = Den, Pause 2 = Living Room) -->
+            <g id="cleanZoneDen" class="hidden">
+              <rect x="498" y="222" width="378" height="384" fill="#34d399" class="clean-zone-glow" />
+              <text x="687" y="405" text-anchor="middle" fill="#a7f3d0" font-family="JetBrains Mono" font-size="16" font-weight="700">✨ VAC + MOP + DRYING ✨</text>
+              <text x="687" y="427" text-anchor="middle" fill="#ecfdf5" font-family="Inter" font-size="11" font-weight="600">Den 100% Bare — Mount Curtain Rod Now</text>
+            </g>
+            <g id="cleanZoneLiving" class="hidden">
+              <rect x="0" y="222" width="498" height="384" fill="#34d399" class="clean-zone-glow" />
+              <text x="249" y="405" text-anchor="middle" fill="#a7f3d0" font-family="JetBrains Mono" font-size="16" font-weight="700">✨ VAC + MOP + DRYING ✨</text>
+              <text x="249" y="427" text-anchor="middle" fill="#ecfdf5" font-family="Inter" font-size="11" font-weight="600">Living Room 100% Bare — Mount Curtain Rod Now</text>
+            </g>
+
+            <!-- CURTAIN GAP OVERLAY (y=196..202 -> 588..606) -->
+            <g id="curtainGapLayer">
+              <rect x="0" y="588" width="876" height="18" fill="rgba(251, 191, 36, 0.16)" stroke="rgba(251, 191, 36, 0.45)" stroke-width="1" stroke-dasharray="4 3" />
+              <text x="438" y="600" text-anchor="middle" fill="#fcd34d" font-family="JetBrains Mono" font-size="9.5" font-weight="700" letter-spacing="1">
+                5"–6" CURTAIN DRAPE GAP
+              </text>
+            </g>
+
+            <!-- FIXED ARCHITECTURAL ELEMENTS -->
+            <!-- Kitchen Peninsula (x=60..166, y=44..74 -> 180..498, 132..222) -->
+            <g id="peninsula">
+              <rect id="peninsulaRect" x="180" y="132" width="318" height="90" fill="#173863" stroke="#e2f1ff" stroke-width="2" />
+              <line x1="339" y1="132" x2="339" y2="222" stroke="rgba(226,241,255,0.3)" stroke-width="1" stroke-dasharray="3 3" />
+              <text x="339" y="180" text-anchor="middle" fill="#bae6fd" font-family="JetBrains Mono" font-size="11" font-weight="700">KITCHEN PENINSULA (106" × 30")</text>
+            </g>
+
+            <!-- Balcony Door Inward Swing (Left Wall x=0, hinged at y=198 -> 594, swings y=164..198 -> 492..594, r=34" -> 102px) -->
+            <g id="balconyDoor">
+              <line x1="0" y1="492" x2="0" y2="594" stroke="#fbbf24" stroke-width="4" />
+              <path d="M 0 492 A 102 102 0 0 1 102 594" fill="rgba(251, 191, 36, 0.08)" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5 4" />
+              <line x1="0" y1="594" x2="102" y2="594" stroke="#fbbf24" stroke-width="2" />
+              <text x="12" y="576" fill="#fcd34d" font-family="JetBrains Mono" font-size="9" font-weight="600">BALCONY 34" ARC</text>
+            </g>
+
+            <!-- MOUNTED CURTAIN RODS (Visible once installed in Pause 1 / Pause 2) -->
+            <!-- Den Window Rod (x=196..266 -> 588..798) -->
+            <g id="curtainRodDen" class="hidden">
+              <line x1="572" y1="599" x2="814" y2="599" stroke="#fbbf24" stroke-width="3.5" stroke-linecap="round" />
+              <circle cx="572" cy="599" r="4" fill="#fbbf24" />
+              <circle cx="814" cy="599" r="4" fill="#fbbf24" />
+              <text x="693" y="583" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="9" font-weight="700">DEN CURTAIN ROD</text>
+            </g>
+            <!-- Living Window Rod (x=56..126 -> 168..378) -->
+            <g id="curtainRodLiving" class="hidden">
+              <line x1="152" y1="599" x2="394" y2="599" stroke="#fbbf24" stroke-width="3.5" stroke-linecap="round" />
+              <circle cx="152" cy="599" r="4" fill="#fbbf24" />
+              <circle cx="394" cy="599" r="4" fill="#fbbf24" />
+              <text x="273" y="583" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="9" font-weight="700">LIVING CURTAIN ROD</text>
+            </g>
+
+            <!-- CURTAIN FABRIC PANELS (Visible at Step 16) -->
+            <g id="curtainPanelsLayer" class="hidden">
+              <rect x="574" y="592" width="38" height="12" rx="3" fill="#fef3c7" fill-opacity="0.85" stroke="#f59e0b" stroke-width="1" />
+              <rect x="774" y="592" width="38" height="12" rx="3" fill="#fef3c7" fill-opacity="0.85" stroke="#f59e0b" stroke-width="1" />
+              <rect x="154" y="592" width="38" height="12" rx="3" fill="#fef3c7" fill-opacity="0.85" stroke="#f59e0b" stroke-width="1" />
+              <rect x="354" y="592" width="38" height="12" rx="3" fill="#fef3c7" fill-opacity="0.85" stroke="#f59e0b" stroke-width="1" />
+            </g>
+
+            <!-- GHOST OUTLINES LAYER (Rendered dynamically per step) -->
+            <g id="ghostLayer"></g>
+
+            <!-- FURNITURE LAYER (Z-ordered: Rug bottom, then furniture) -->
+            <g id="furnitureLayer">
+              <!-- 4. RUG (8' x 10') -->
+              <g id="item-rug" class="furn-group">
+                <rect id="rug-flat" class="furn-rect" x="126" y="312" width="360" height="288" rx="3" fill="url(#rugPattern)" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 2" />
+                <!-- Half-rolled or full cylinder -->
+                <rect id="rug-roll" class="furn-rect hidden" x="276" y="312" width="30" height="288" rx="14" fill="#94a3b8" stroke="#f8fafc" stroke-width="1.5" />
+                <text id="rug-label" x="306" y="456" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="600">8' × 10' RUG</text>
+                <!-- Speaker Wire Under Rug (Step 8+) -->
+                <g id="speakerWire" class="hidden">
+                  <path d="M 830 420 L 720 420 L 600 420" fill="none" stroke="#f472b6" stroke-width="2" stroke-dasharray="5 3" />
+                  <text x="710" y="413" text-anchor="middle" fill="#f9a8d4" font-family="JetBrains Mono" font-size="8.5" font-weight="700">SPEAKER WIRE UNDER RUG</text>
+                </g>
+              </g>
+
+              <!-- 1. ELVARLI -->
+              <g id="item-elvarli" class="furn-group">
+                <rect id="elvarli-rect" class="furn-rect" x="204" y="18" width="204" height="48" rx="3" fill="#f1f5f9" stroke="#38bdf8" stroke-width="1.5" />
+                <text id="elvarli-label" x="306" y="46" text-anchor="middle" fill="#0f172a" font-family="JetBrains Mono" font-size="10" font-weight="700">ELVARLI (BOXES)</text>
+              </g>
+
+              <!-- 2. FOOT BENCH (48" x 15") -->
+              <g id="item-bench" class="furn-group">
+                <rect id="bench-rect" class="furn-rect" x="6" y="72" width="45" height="144" rx="3" fill="#d97706" fill-opacity="0.85" stroke="#fde68a" stroke-width="1.5" />
+                <text id="bench-label" x="28" y="144" text-anchor="middle" fill="#fffbeb" font-family="JetBrains Mono" font-size="9.5" font-weight="700" transform="rotate(-90 28 144)">48" BENCH</text>
+              </g>
+
+              <!-- 3. LONG DARK BOOKCASE (60" x 15") -->
+              <g id="item-bookcase" class="furn-group">
+                <rect id="bookcase-rect" class="furn-rect" x="6" y="252" width="45" height="180" rx="2" fill="#334155" stroke="#94a3b8" stroke-width="1.5" />
+                <text id="bookcase-label" x="28" y="342" text-anchor="middle" fill="#f1f5f9" font-family="JetBrains Mono" font-size="9.5" font-weight="700" transform="rotate(-90 28 342)">60" BOOKCASE</text>
+              </g>
+
+              <!-- 5. BEIGE SOFA (36" x 84") -->
+              <g id="item-sofa" class="furn-group">
+                <rect id="sofa-rect" class="furn-rect" x="138" y="330" width="108" height="252" rx="8" fill="#d6c7b2" stroke="#fef3c7" stroke-width="2" />
+                <rect id="sofa-back" class="furn-rect" x="142" y="334" width="24" height="244" rx="4" fill="#bba990" />
+                <text id="sofa-label" x="200" y="456" text-anchor="middle" fill="#1e293b" font-family="JetBrains Mono" font-size="11" font-weight="700" transform="rotate(-90 200 456)">SOFA (84")</text>
+                <!-- ON EDGE Badge -->
+                <g id="sofaEdgeBadge" class="hidden">
+                  <rect x="336" y="438" width="84" height="20" rx="4" fill="#f59e0b" />
+                  <text x="378" y="451" text-anchor="middle" fill="#0f172a" font-family="JetBrains Mono" font-size="9.5" font-weight="700">ON EDGE (28")</text>
+                </g>
+              </g>
+
+              <!-- 6. 72" x 15" DARK CONSOLE -->
+              <g id="item-console" class="furn-group">
+                <rect id="console-rect" class="furn-rect" x="435" y="348" width="45" height="216" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" />
+                <text id="console-label" x="457" y="456" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="9.5" font-weight="700" transform="rotate(-90 457 456)">72" CONSOLE</text>
+              </g>
+
+              <!-- 7. SMALL DARK SHELF (30" x 15") -->
+              <g id="item-smallShelf" class="furn-group">
+                <rect id="smallShelf-rect" class="furn-rect" x="831" y="330" width="45" height="90" rx="2" fill="#3f3f46" stroke="#a1a1aa" stroke-width="1.5" />
+                <text id="smallShelf-label" x="853" y="375" text-anchor="middle" fill="#fafafa" font-family="JetBrains Mono" font-size="8.5" font-weight="700" transform="rotate(-90 853 375)">30" SHELF</text>
+              </g>
+
+              <!-- 8. BROWN DESK (60" x 30") -->
+              <g id="item-brownDesk" class="furn-group">
+                <rect id="brownDesk-rect" class="furn-rect" x="690" y="228" width="180" height="90" rx="3" fill="#78350f" stroke="#fcd34d" stroke-width="1.5" />
+                <text id="brownDesk-label" x="780" y="276" text-anchor="middle" fill="#fef3c7" font-family="JetBrains Mono" font-size="10.5" font-weight="700">BROWN DESK</text>
+              </g>
+
+              <!-- 9. BLACK DESK (60" x 30") -->
+              <g id="item-blackDesk" class="furn-group">
+                <rect id="blackDesk-rect" class="furn-rect" x="504" y="228" width="180" height="90" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+                <text id="blackDesk-label" x="594" y="276" text-anchor="middle" fill="#e0f2fe" font-family="JetBrains Mono" font-size="10.5" font-weight="700">BLACK DESK</text>
+              </g>
+
+              <!-- 10. 48" ROUND SWIVEL CHAIR (r=24 -> 72px) -->
+              <g id="item-swivelChair" class="furn-group">
+                <circle id="swivelChair-circle" class="furn-circle" cx="768" cy="516" r="72" fill="#92400e" fill-opacity="0.88" stroke="#fde68a" stroke-width="2" />
+                <circle id="swivelChair-inner" class="furn-circle" cx="768" cy="516" r="52" fill="none" stroke="rgba(254,243,199,0.35)" stroke-width="1.5" stroke-dasharray="4 3" />
+                <text id="swivelChair-label" x="768" y="513" text-anchor="middle" fill="#fffbeb" font-family="JetBrains Mono" font-size="10" font-weight="700">48" SWIVEL</text>
+                <text id="swivelChair-sub" x="768" y="527" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="9">CHAIR</text>
+              </g>
+
+              <!-- 11. ELECTRONICS / AV GEAR BADGE -->
+              <g id="item-electronics" class="furn-group">
+                <rect id="elec-rect" class="furn-rect" x="550" y="242" width="96" height="22" rx="11" fill="#0284c7" stroke="#bae6fd" stroke-width="1.5" />
+                <text id="elec-label" x="598" y="256" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono" font-size="8.5" font-weight="700">💻 PC + TV GEAR</text>
+              </g>
+            </g>
+
+            <!-- L-SHAPED ROOM WALLS (Drawn on top of floor/furniture edges) -->
+            <polygon points="0,0 498,0 498,222 876,222 876,606 0,606"
+              fill="none" stroke="#e2f1ff" stroke-width="5" stroke-linejoin="miter" />
+
+            <!-- TWO 70" WINDOWS ON BOTTOM WALL (y=606) -->
+            <!-- Living Room Window: x=56..126 -> 168..378 -->
+            <line x1="168" y1="606" x2="378" y2="606" stroke="#38bdf8" stroke-width="7" />
+            <line x1="168" y1="606" x2="378" y2="606" stroke="#e0f2fe" stroke-width="2" />
+            <!-- Den Window: x=196..266 -> 588..798 -->
+            <line x1="588" y1="606" x2="798" y2="606" stroke="#38bdf8" stroke-width="7" />
+            <line x1="588" y1="606" x2="798" y2="606" stroke="#e0f2fe" stroke-width="2" />
+
+            <!-- DIAGONAL ROTATION CLEARANCE CIRCLE (Step 12: 67.1" -> r=100.6px) -->
+            <g id="rotationRingLayer" class="hidden">
+              <circle cx="378" cy="285" r="100.6" fill="rgba(56, 189, 248, 0.08)" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="6 4" />
+              <text x="378" y="198" text-anchor="middle" fill="#7dd3fc" font-family="JetBrains Mono" font-size="9.5" font-weight="700">67.1" DIAGONAL CLEARANCE ✓</text>
+            </g>
+
+            <!-- ANIMATED DIRECTIONAL PATH ARROWS LAYER -->
+            <g id="arrowsLayer"></g>
+
+            <!-- ARCHITECTURAL DIMENSION LINES LAYER -->
+            <g id="dimsLayer" font-family="JetBrains Mono" font-size="10" font-weight="600" fill="#7dd3fc">
+              <!-- Top-Left 13' 6" -->
+              <line x1="0" y1="-16" x2="498" y2="-16" stroke="#38bdf8" stroke-width="1" />
+              <line x1="0" y1="-22" x2="0" y2="-10" stroke="#38bdf8" stroke-width="1" />
+              <line x1="498" y1="-22" x2="498" y2="-10" stroke="#38bdf8" stroke-width="1" />
+              <rect x="216" y="-25" width="66" height="16" fill="#0b1c36" />
+              <text x="249" y="-13" text-anchor="middle">13' 6"</text>
+
+              <!-- Inner Vertical Step 6' 2" -->
+              <line x1="510" y1="0" x2="510" y2="222" stroke="#38bdf8" stroke-width="1" />
+              <text x="515" y="115" text-anchor="start" font-size="9">6' 2"</text>
+
+              <!-- Den Width 10' 2" -->
+              <line x1="498" y1="210" x2="876" y2="210" stroke="#38bdf8" stroke-width="1" />
+              <rect x="654" y="201" width="66" height="16" fill="#0b1c36" />
+              <text x="687" y="212" text-anchor="middle">10' 2"</text>
+
+              <!-- Bottom Window Wall 24' 5" -->
+              <line x1="0" y1="624" x2="876" y2="624" stroke="#38bdf8" stroke-width="1" />
+              <line x1="0" y1="618" x2="0" y2="630" stroke="#38bdf8" stroke-width="1" />
+              <line x1="876" y1="618" x2="876" y2="630" stroke="#38bdf8" stroke-width="1" />
+              <rect x="400" y="616" width="76" height="16" fill="#0b1c36" />
+              <text x="438" y="628" text-anchor="middle">24' 5"</text>
+
+              <!-- Left Corridor 60" -->
+              <line x1="0" y1="122" x2="180" y2="122" stroke="#34d399" stroke-width="1" stroke-dasharray="3 2" />
+              <text x="90" y="117" text-anchor="middle" fill="#6ee7b7" font-size="9">60" CORRIDOR</text>
+
+              <!-- Kitchen Aisle 44" -->
+              <line x1="168" y1="0" x2="168" y2="132" stroke="#34d399" stroke-width="1" stroke-dasharray="3 2" />
+              <text x="163" y="68" text-anchor="end" fill="#6ee7b7" font-size="9">44"</text>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Bottom Quick-Step Scrubber Bar -->
+      <div class="bg-[#0b1c36] border border-sky-400/25 rounded-xl p-2.5 flex items-center justify-between gap-2">
+        <button onclick="prevStep()" id="prevBtn" class="px-4 py-2.5 rounded-lg bg-[#102a4c] hover:bg-sky-500/25 text-white font-bold text-xs sm:text-sm border border-sky-400/35 transition cursor-pointer flex items-center gap-1.5">
+          <span>←</span><span>Prev</span>
+        </button>
+
+        <div class="flex flex-col items-center flex-grow px-2">
+          <div class="flex items-center gap-2 text-xs mono text-sky-200">
+            <span id="stepCounterText" class="font-bold text-white">Step 1 / 22</span>
+            <span class="text-sky-400/50">•</span>
+            <span class="hidden sm:inline text-sky-300/80">Use ← / → or Spacebar</span>
+          </div>
+          <div class="w-full max-w-md h-1.5 bg-slate-800 rounded-full mt-1.5 overflow-hidden">
+            <div id="stepProgressBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300" style="width: 5%"></div>
+          </div>
+        </div>
+
+        <button onclick="nextStep()" id="nextBtn" class="px-4 py-2.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center gap-1.5 shadow">
+          <span>Next</span><span>→</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- RIGHT: STEP RUNBOOK & INTERACTIVE CONTROLS PANEL (4 of 12 cols on desktop) -->
+    <aside class="lg:col-span-4 flex flex-col gap-3">
+
+      <!-- Active Step Card -->
+      <div class="bg-[#0b1c36] border border-sky-400/35 rounded-xl p-4 shadow-xl flex flex-col gap-3.5">
+        <!-- Step Header Badges -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="cardStepBadge" class="px-2.5 py-1 rounded-md bg-sky-400 text-slate-950 font-bold mono text-xs">
+              START
+            </span>
+            <span id="cardPhaseLabel" class="text-xs font-semibold uppercase tracking-wider text-sky-300 mono">
+              Prep
+            </span>
+          </div>
+          <span id="cardActionType" class="text-[11px] font-bold mono px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/35">
+            2-PERSON
+          </span>
+        </div>
+
+        <!-- Title & Exact Action -->
+        <div>
+          <h2 id="cardTitle" class="text-base sm:text-lg font-bold text-white leading-snug">
+            Current Layout &amp; Pre-Move Check
+          </h2>
+          <p id="cardDesc" class="text-xs sm:text-sm text-sky-100/90 mt-1.5 leading-relaxed">
+            All furniture starts in its current position. Review your tool checklist before lifting.
+          </p>
+        </div>
+
+        <!-- Physical Guardrail / Clearance Note -->
+        <div id="guardrailBox" class="bg-[#071326] border-l-4 border-amber-400 rounded-r-lg p-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300 mono mb-0.5">
+            Physical Guardrail &amp; Clearance
+          </div>
+          <p id="cardGuardrail" class="text-xs text-sky-100/85 leading-relaxed">
+            Keep LIFO buffer order: Brown Desk into kitchen aisle BEFORE Swivel Chair into left corridor.
+          </p>
+        </div>
+
+        <!-- SPECIAL CONTEXTUAL WIDGET 1: TIP SOFA ON EDGE (Step 7 only) -->
+        <div id="sofaEdgeWidget" class="hidden bg-amber-500/10 border border-amber-400/40 rounded-lg p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold text-amber-300 mono">Tight Clearance Helper</div>
+            <div class="text-[11px] text-sky-200/80">Tip sofa onto back edge (36" → 28")</div>
+          </div>
+          <button id="sofaEdgeBtn" onclick="toggleSofaEdge()" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition cursor-pointer shrink-0">
+            Tip on Edge
+          </button>
+        </div>
+
+        <!-- SPECIAL CONTEXTUAL WIDGET 2: 12:00 MOP DRY-TIME TIMER (Pause 1 & Pause 2) -->
+        <div id="mopTimerWidget" class="hidden bg-emerald-500/10 border border-emerald-400/40 rounded-xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-300 mono">Mop Dry-Time Timer</div>
+              <div id="timerDisplay" class="text-2xl font-bold mono text-white tracking-wider">12:00</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="timerStartBtn" onclick="toggleTimer()" class="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs transition cursor-pointer">
+                Start
+              </button>
+              <button onclick="resetTimer()" class="px-2.5 py-1.5 rounded-lg bg-[#071326] hover:bg-slate-800 text-emerald-200 border border-emerald-400/35 text-xs font-semibold transition cursor-pointer">
+                Reset
+              </button>
+            </div>
+          </div>
+          <!-- Parallel Tasks While Drying -->
+          <div class="border-t border-emerald-400/20 pt-2.5 space-y-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-200/80 mono">Parallel Tasks While Floor Dries:</div>
+            <div id="pauseTasksList" class="space-y-1.5 text-xs text-sky-100">
+              <!-- Populated dynamically for Pause 1 / Pause 2 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Mark Step Done Button -->
+        <button id="markDoneBtn" onclick="toggleCurrentStepDone()" class="w-full py-2.5 rounded-lg font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-2 border">
+          <span id="markDoneIcon">☐</span>
+          <span id="markDoneText">Mark Step Complete</span>
+        </button>
+      </div>
+
+      <!-- Compact Scrollable Step Timeline -->
+      <div class="bg-[#0b1c36] border border-sky-400/25 rounded-xl p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-sky-300 mono">All 22 Choreography Steps</span>
+          <span id="completedCountLabel" class="text-[11px] mono text-emerald-300">0 / 22 Done</span>
+        </div>
+        <div id="stepListContainer" class="max-h-[270px] overflow-y-auto space-y-1 pr-1">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- PRE-MOVE TOOL CHECKLIST MODAL -->
+  <div id="toolsModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#0b1c36] border border-sky-400/45 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-sky-400/20 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">🧰</span>
+          <h3 class="text-sm font-bold uppercase tracking-wider text-white mono">Pre-Move Tool Checklist</h3>
+        </div>
+        <button onclick="toggleToolsModal(false)" class="text-sky-300 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
+      </div>
+      <div id="toolsChecklistBody" class="space-y-2 text-xs sm:text-sm text-sky-100">
+        <!-- Populated by JS -->
+      </div>
+      <div class="pt-2 border-t border-sky-400/20 flex justify-end">
+        <button onclick="toggleToolsModal(false)" class="px-4 py-2 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs cursor-pointer">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS & EXACT 22-STEP CHOREOGRAPHY DATA
+    // Scale: 1 inch = 3px inside #roomGroup
+    // =========================================================================
+    const S = 3;
+
+    const PHASES = [
+      { id: 'prep', label: 'Prep', startIdx: 0 },
+      { id: 'empty-den', label: 'Empty Den', startIdx: 4 },
+      { id: 'pause-1', label: 'Pause 1', startIdx: 9 },
+      { id: 'fill-den', label: 'Fill Den', startIdx: 10 },
+      { id: 'pause-2', label: 'Pause 2', startIdx: 14 },
+      { id: 'fill-living', label: 'Fill Living', startIdx: 15 },
+      { id: 'finish', label: 'Finish', startIdx: 21 }
+    ];
+
+    const TOOLS_LIST = [
+      { id: 'sliders', text: 'Felt sliders or folded towels (hardwood protection)' },
+      { id: 'surge', text: 'Surge protector / power strip for center desk seam' },
+      { id: 'speaker', text: 'Rear surround speaker wire (for under Den rug)' },
+      { id: 'drill', text: 'Drill/driver, wall anchors, screws & level' },
+      { id: 'tape', text: 'Tape measure & pencil (5"–6" curtain gap check)' },
+      { id: 'ladder', text: 'Step ladder for mounting curtain brackets' },
+      { id: 'rods', text: 'Both sets of curtain brackets + bare rods (panels bagged)' },
+      { id: 'clean', text: 'Vacuum, mop & damp microfiber rag' }
+    ];
+
+    // Base initial coordinates (inches)
+    const BASE_POS = {
+      elvarli:     { x: 68, y: 6, w: 68, h: 16, label: 'ELVARLI (BOXES)' },
+      bench:       { x: 2, y: 24, w: 15, h: 48, label: '48" BENCH', vert: true },
+      bookcase:    { x: 2, y: 84, w: 15, h: 60, label: '60" BOOKCASE', vert: true },
+      rug:         { x: 42, y: 104, w: 120, h: 96, mode: 'flat', wire: false },
+      sofa:        { x: 46, y: 110, w: 36, h: 84, vert: true },
+      console:     { x: 145, y: 116, w: 15, h: 72, vert: true },
+      smallShelf:  { x: 277, y: 110, w: 15, h: 30, vert: true },
+      brownDesk:   { x: 230, y: 76, w: 60, h: 30, vert: false },
+      blackDesk:   { x: 168, y: 76, w: 60, h: 30, vert: false },
+      swivelChair: { cx: 256, cy: 172 },
+      electronics: { x: 183, y: 80, label: '💻 PC + TV GEAR' }
+    };
+
+    // 22 Steps matching the validated runbook
+    const STEPS = [
+      {
+        code: 'START', phase: 'prep', badge: 'PRE-MOVE',
+        title: 'Current Layout & Tool Check',
+        desc: 'All 11 items are in their starting positions. Open the Tools checklist to confirm sliders, drill, rods, and mop are ready before Step 0A.',
+        guardrail: 'Zero-deadlock rule: we clear the Den first using the Kitchen Aisle & Left Corridor in strict LIFO order so heavy anchors only move once.',
+        active: [],
+        changes: {},
+        arrows: []
+      },
+      {
+        code: '0A', phase: 'prep', badge: '1–2 PERSON',
+        title: 'Clear PCs, Monitors, TV/AV Gear & Bookcase Items',
+        desc: 'Unplug and clear all electronics off both desks, TV/AV gear off the console, and loose items off the bookcase. Stage safely in the Outside Buffer (bed or countertop).',
+        guardrail: 'Never slide loaded desks or consoles—clearing surfaces first keeps weight low and prevents cable snags.',
+        active: ['electronics'],
+        changes: { electronics: { x: 215, y: 38, label: '💻 STAGED GEAR' } },
+        arrows: [{ d: 'M 598 250 Q 640 150 710 130', color: 'cyan' }]
+      },
+      {
+        code: '0B', phase: 'prep', badge: '1–2 PERSON',
+        title: 'Move Unassembled ELVARLI Out of Kitchen Aisle',
+        desc: 'Carry the unassembled white ELVARLI boxes out of the 44" kitchen aisle into the Outside Buffer (bedroom/landing) so the aisle is 100% open for Den furniture.',
+        guardrail: 'The 106" × 44" kitchen aisle must be empty to hold the Small Shelf (30") + Brown Desk (60") = 90" total.',
+        active: ['elvarli'],
+        changes: { elvarli: { x: 184, y: 16, w: 60, h: 16, label: 'ELVARLI (STAGED)' } },
+        arrows: [{ d: 'M 320 42 Q 460 12 630 68', color: 'cyan' }]
+      },
+      {
+        code: '0C', phase: 'prep', badge: '1–2 PERSON',
+        title: 'Lift 48" Foot Bench onto Kitchen Peninsula',
+        desc: 'Lift the lightweight 48" slatted foot bench off the upper-left wall and rest it on top of the kitchen peninsula.',
+        guardrail: 'Critical clearance unlock: removing the 15"-deep bench opens the full 60" left turning corridor needed for the 60" × 30" Brown Desk corner turn.',
+        active: ['bench'],
+        changes: { bench: { x: 89, y: 51, w: 48, h: 15, label: '48" BENCH', vert: false } },
+        arrows: [{ d: 'M 35 144 Q 160 110 330 170', color: 'cyan' }]
+      },
+      {
+        code: '1', phase: 'empty-den', badge: '2-PERSON SLIDE',
+        title: 'Slide Empty 72" Console Left onto Rug Middle',
+        desc: 'Slide the empty 72" × 15" dark console 24"–30" left onto the middle of the Living Room rug.',
+        guardrail: 'Opens the tight center pinch point between the console and the Black Desk so Den furniture can exit cleanly.',
+        active: ['console'],
+        changes: { console: { x: 119, y: 116, w: 15, h: 72, vert: true } },
+        arrows: [{ d: 'M 457 456 L 385 456', color: 'amber' }]
+      },
+      {
+        code: '2', phase: 'empty-den', badge: '1–2 PERSON',
+        title: 'Small Dark Shelf → Back of Kitchen Aisle',
+        desc: 'Carry the 30" × 15" small dark shelf out of the Den and place it at the far back (stove end) of the 44" kitchen aisle.',
+        guardrail: 'LIFO Slot #1: goes deepest into the kitchen aisle because it is one of the very last items placed in Phase 3.',
+        active: ['smallShelf'],
+        changes: { smallShelf: { x: 136, y: 12, w: 28, h: 15, vert: false } },
+        arrows: [{ d: 'M 845 370 C 700 370, 500 300, 120 260 C 60 220, 60 60, 420 55', color: 'cyan' }]
+      },
+      {
+        code: '3', phase: 'empty-den', badge: '2-PERSON CARRY',
+        title: 'Brown Desk (60"×30") → Kitchen Aisle',
+        desc: 'Walk the Brown Desk out of the Den, turn 90° around the left end of the peninsula, and slide it lengthwise into the kitchen aisle in front of the small shelf.',
+        guardrail: 'Corner turn PASS (+10.7" margin) with bench removed. Leaves 16" spare in the 106" aisle.',
+        active: ['brownDesk'],
+        changes: { brownDesk: { x: 72, y: 8, w: 60, h: 30, vert: false } },
+        arrows: [{ d: 'M 780 276 C 620 340, 130 300, 95 160 C 80 75, 130 65, 290 68', color: 'amber' }]
+      },
+      {
+        code: '4', phase: 'empty-den', badge: '2-PERSON CARRY',
+        title: 'Black Desk (60"×30") → Front of Peninsula',
+        desc: 'Carry the Black Desk straight left and park it flush against the front face of the kitchen peninsula, right above the Living Room rug.',
+        guardrail: 'Short straight carry—keeps the Black Desk close to its final Living Room spot without crowding the kitchen aisle.',
+        active: ['blackDesk'],
+        changes: { blackDesk: { x: 96, y: 74, w: 60, h: 30, vert: false } },
+        arrows: [{ d: 'M 594 276 L 385 268', color: 'amber' }]
+      },
+      {
+        code: '5', phase: 'empty-den', badge: '2-PERSON ROLL',
+        title: '48" Swivel Chair → Top-Left Corridor',
+        desc: 'Roll or carry the 48" round swivel chair out of the Den and park it in the 60" top-left corridor.',
+        guardrail: 'LIFO Guardrail: MUST go in AFTER Step 3! The 48" chair fits the 60" corridor (+12" margin) but would block the Brown Desk if moved early.',
+        active: ['swivelChair'],
+        changes: { swivelChair: { cx: 30, cy: 52 } },
+        arrows: [{ d: 'M 768 516 C 600 500, 400 320, 110 168', color: 'cyan' }]
+      },
+      {
+        code: 'PAUSE 1', phase: 'pause-1', badge: 'CURTAINS + MOP',
+        title: 'DEN 100% EMPTY — Curtains & Deep Clean',
+        desc: '1) Mount Den curtain brackets & bare rod (no panels yet). 2) Vac drywall dust + mop Den. 3) Start 12:00 timer; while drying, vac & half-roll the Living Room rug up to the sofa front.',
+        guardrail: 'Best moment to drill: zero dust on furniture, full step-ladder clearance, and a clean floor before the 8\'×10\' rug unrolls.',
+        active: ['rug'],
+        changes: { rug: { x: 42, y: 104, w: 120, h: 96, mode: 'half', wire: false } },
+        arrows: [{ d: 'M 480 456 L 305 456', color: 'cyan' }],
+        pauseZone: 'den',
+        rodsInstalled: ['den'],
+        pauseTasks: [
+          'Mount Den curtain brackets + bare rod (no fabric panels)',
+          'Vacuum drywall dust & mop entire 120" × 128" Den',
+          'Vacuum exposed right half of Living Room rug & half-roll to sofa',
+          'Stage rear surround speaker wire near Den'
+        ]
+      },
+      {
+        code: '6', phase: 'fill-den', badge: '2-PERSON FINAL',
+        title: '72" Console → Den Far-Right Wall (FINAL)',
+        desc: 'Carry the empty 72" × 15" console straight across the dry Den and center it flat against the far-right wall.',
+        guardrail: 'Zero rotation required. Leaves 105" × 128" of bare Den floor to unroll the 96" × 120" rug cleanly.',
+        active: ['console'],
+        changes: { console: { x: 277, y: 104, w: 15, h: 72, vert: true } },
+        arrows: [{ d: 'M 380 456 L 825 420', color: 'amber' }],
+        rodsInstalled: ['den']
+      },
+      {
+        code: '7', phase: 'fill-den', badge: '2-PERSON HOP',
+        title: 'Sofa Hop Over Rolled Rug + Finish Rolling Rug',
+        desc: 'Lift the sofa over the half-rolled rug onto the bare right Living Room floor. Vacuum the newly exposed rug strip and finish rolling the rug into an 8\' cylinder.',
+        guardrail: 'Use the "Tip on Edge" toggle below if clearance under the Black Desk feels tight (narrows sofa from 36" to 28").',
+        active: ['sofa', 'rug'],
+        changes: {
+          sofa: { x: 112, y: 110, w: 36, h: 84, vert: true },
+          rug: { x: 46, y: 104, w: 10, h: 96, mode: 'rolled', wire: false }
+        },
+        arrows: [{ d: 'M 190 456 Q 280 390 385 456', color: 'amber' }],
+        rodsInstalled: ['den'],
+        allowSofaEdge: true
+      },
+      {
+        code: '8', phase: 'fill-den', badge: '2-PERSON FINAL',
+        title: 'Rotate 8\'×10\' Rug 90° in Den + Speaker Wire',
+        desc: 'Carry the rolled rug into the Den, rotate 90° (8\' W × 10\' H), and unroll flat up to the console—leaving a 5"–6" gap off the bottom window wall. Run rear speaker wire under rug now.',
+        guardrail: 'Lock the 5"–6" bottom curtain gap NOW before the sofa lands on top of the rug.',
+        active: ['rug'],
+        changes: { rug: { x: 178, y: 76, w: 96, h: 120, mode: 'flat', wire: true } },
+        arrows: [{ d: 'M 155 456 C 320 510, 480 480, 670 430', color: 'cyan' }],
+        rodsInstalled: ['den']
+      },
+      {
+        code: '9', phase: 'fill-den', badge: '2-PERSON FINAL',
+        title: 'Sofa → Den Rug Left Edge (DEN COMPLETE!)',
+        desc: 'Lift or slide the sofa straight right ~5 ft onto the left edge of the Den rug, 5"–6" off the bottom window wall. Zero rotation needed.',
+        guardrail: 'Den is now 100% populated and the Living Room floor is completely bare for Pause 2!',
+        active: ['sofa'],
+        changes: { sofa: { x: 180, y: 110, w: 36, h: 84, vert: true } },
+        arrows: [{ d: 'M 390 456 L 585 456', color: 'amber' }],
+        rodsInstalled: ['den']
+      },
+      {
+        code: 'PAUSE 2', phase: 'pause-2', badge: 'CURTAINS + MOP',
+        title: 'LIVING ROOM 100% EMPTY — Curtains & Clean',
+        desc: '1) Mount Living Room curtain brackets & bare rod (check balcony door swing!). 2) Vac drywall dust + under-rug grit & mop. 3) Start 12:00 timer; lay surge protector along bottom wall.',
+        guardrail: 'Swing the inward-opening balcony door wide open before drilling the left bracket to verify finial clearance.',
+        active: [],
+        changes: {},
+        arrows: [],
+        pauseZone: 'living',
+        rodsInstalled: ['den', 'living'],
+        pauseTasks: [
+          'Verify balcony door swing arc before drilling left bracket',
+          'Mount Living Room curtain brackets + bare rod (no panels)',
+          'Vacuum drywall dust + under-rug grit & mop Living Room',
+          'Lay surge protector along bottom window wall & unpack panels'
+        ]
+      },
+      {
+        code: '10', phase: 'fill-living', badge: '2-PERSON FINAL',
+        title: '48" Swivel Chair → Bottom-Center Window',
+        desc: 'Pull the 48" round swivel chair out of the top-left corridor straight down to the bottom-center window spot.',
+        guardrail: 'LIFO Unload #1: moving the swivel chair first unlocks the 60" corridor so the Brown Desk can exit the kitchen aisle.',
+        active: ['swivelChair'],
+        changes: { swivelChair: { cx: 146, cy: 172 } },
+        arrows: [{ d: 'M 90 156 C 140 310, 290 410, 425 505', color: 'cyan' }],
+        rodsInstalled: ['den', 'living']
+      },
+      {
+        code: '11', phase: 'fill-living', badge: '2-PERSON FINAL',
+        title: 'Brown Desk → Living Room Left Desk (FINAL)',
+        desc: 'Pull the Brown Desk out of the kitchen aisle and turn down the left corridor—it emerges already vertical! Land it 5"–6" off the bottom window wall.',
+        guardrail: 'Maintain the 5"–6" curtain drape gap off the bottom wall before setting monitors on top.',
+        active: ['brownDesk'],
+        changes: { brownDesk: { x: 56, y: 136, w: 30, h: 60, vert: true } },
+        arrows: [{ d: 'M 290 68 C 120 68, 95 140, 120 290 C 135 380, 180 430, 210 490', color: 'amber' }],
+        rodsInstalled: ['den', 'living']
+      },
+      {
+        code: '12', phase: 'fill-living', badge: '2-PERSON FINAL',
+        title: 'Rotate Black Desk 90° → Flush to Brown Desk',
+        desc: 'Rotate the Black Desk 90° in the open 80" zone in front of the peninsula (67.1" diagonal clears easily) and slide flush against the Brown Desk, 5"–6" off the bottom wall.',
+        guardrail: 'Tuck your surge protector neatly into the center seam between the two desks now.',
+        active: ['blackDesk'],
+        changes: { blackDesk: { x: 86, y: 136, w: 30, h: 60, vert: true } },
+        arrows: [{ d: 'M 378 268 C 420 340, 360 420, 303 490', color: 'amber' }],
+        rodsInstalled: ['den', 'living'],
+        showRotationRing: true
+      },
+      {
+        code: '13', phase: 'fill-living', badge: '2-PERSON FINAL',
+        title: 'Pivot 60" Bookcase 90° → Desk Cap (FINAL)',
+        desc: 'Pivot the long dark bookcase 90° off the mid-left wall and set it flush across the peninsula-facing short ends of both desks.',
+        guardrail: 'Clears the entire mid-left wall so ELVARLI can be assembled directly in place at Step 16.',
+        active: ['bookcase'],
+        changes: { bookcase: { x: 56, y: 121, w: 60, h: 15, label: '60" BOOKCASE', vert: false } },
+        arrows: [{ d: 'M 28 342 Q 110 390 245 385', color: 'cyan' }],
+        rodsInstalled: ['den', 'living']
+      },
+      {
+        code: '14', phase: 'fill-living', badge: '1–2 PERSON',
+        title: 'Small Dark Shelf → Bottom-Left Window Wall',
+        desc: 'Bring the 30" × 15" small dark shelf out of the kitchen aisle and place it along the bottom-left window wall.',
+        guardrail: 'Test-swing the balcony door (34" arc) to verify zero collision with the shelf corner.',
+        active: ['smallShelf'],
+        changes: { smallShelf: { x: 22, y: 184, w: 30, h: 15, vert: false } },
+        arrows: [{ d: 'M 430 55 C 120 55, 80 220, 108 555', color: 'cyan' }],
+        rodsInstalled: ['den', 'living']
+      },
+      {
+        code: '15', phase: 'fill-living', badge: '1–2 PERSON',
+        title: '48" Foot Bench → Upper-Left Wall (FINAL)',
+        desc: 'Drop the 48" slatted foot bench off the kitchen peninsula back into its final spot on the upper-left wall.',
+        guardrail: 'Kitchen peninsula and kitchen aisle are now 100% clear!',
+        active: ['bench'],
+        changes: { bench: { x: 2, y: 24, w: 15, h: 48, label: '48" BENCH', vert: true } },
+        arrows: [{ d: 'M 330 170 Q 160 110 35 144', color: 'cyan' }],
+        rodsInstalled: ['den', 'living']
+      },
+      {
+        code: '16', phase: 'finish', badge: 'COMPLETE 🎉',
+        title: 'Hang Curtains, Reload Gear & Assemble ELVARLI',
+        desc: 'Slide curtain panels onto both mounted rods, reload TV/AV gear and desk PCs, and assemble ELVARLI directly in place on the cleared mid-left wall. Shuffle complete!',
+        guardrail: 'Everything is in its final home—enjoy the new Den home theater and Living Room dual-desk studio!',
+        active: ['elvarli', 'electronics'],
+        changes: {
+          elvarli: { x: 2, y: 82, w: 16, h: 74, label: 'ELVARLI', vert: true },
+          electronics: { x: 64, y: 156, label: '💻 PC + TV SET' }
+        },
+        arrows: [{ d: 'M 630 68 C 350 90, 160 220, 35 350', color: 'amber' }],
+        rodsInstalled: ['den', 'living'],
+        panelsHung: true,
+        celebrate: true
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & PERSISTENCE
+    // =========================================================================
+    const STORAGE_KEY = 'apt_shuffle_choreo_v1';
+    let state = {
+      stepIdx: 0,
+      completedSteps: {},
+      checkedTools: {},
+      checkedPauseTasks: {},
+      theme: 'cad', // 'cad' | 'floor'
+      soundOn: true,
+      sofaOnEdge: false
+    };
+
+    let autoPlayInterval = null;
+    let timerSeconds = 12 * 60;
+    let timerInterval = null;
+    let audioCtx = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = { ...state, ...parsed };
+        }
+      } catch (e) {}
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    // Subtle Web Audio UI Feedback
+    function playTone(freq = 520, duration = 0.06, type = 'sine', vol = 0.05) {
+      if (!state.soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playCelebrationChime() {
+      if (!state.soundOn) return;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.18, 'triangle', 0.06), i * 95);
+      });
+    }
+
+    // =========================================================================
+    // 3. COMPUTE CUMULATIVE POSITIONS AT ANY STEP INDEX
+    // =========================================================================
+    function getPositionsAtStep(idx) {
+      const pos = JSON.parse(JSON.stringify(BASE_POS));
+      for (let i = 0; i <= idx; i++) {
+        const changes = STEPS[i].changes || {};
+        for (const [key, val] of Object.entries(changes)) {
+          pos[key] = { ...pos[key], ...val };
+        }
+      }
+      return pos;
+    }
+
+    // =========================================================================
+    // 4. RENDER BLUEPRINT, GHOSTS, ARROWS, HUD & RUNBOOK PANEL
+    // =========================================================================
+    function render() {
+      const step = STEPS[state.stepIdx];
+      const curPos = getPositionsAtStep(state.stepIdx);
+      const prevPos = state.stepIdx > 0 ? getPositionsAtStep(state.stepIdx - 1) : curPos;
+
+      // 1. Apply Theme
+      applyThemeToSvg();
+
+      // 2. Toggle Optional Layers
+      document.getElementById('dimsLayer').classList.toggle('hidden', !document.getElementById('toggleDims').checked);
+      document.getElementById('curtainGapLayer').classList.toggle('hidden', !document.getElementById('toggleCurtainGap').checked);
+      const showGhosts = document.getElementById('toggleGhosts').checked;
+
+      // 3. Pause Clean Zones, Curtain Rods & Panels
+      document.getElementById('cleanZoneDen').classList.toggle('hidden', step.pauseZone !== 'den');
+      document.getElementById('cleanZoneLiving').classList.toggle('hidden', step.pauseZone !== 'living');
+      const rods = step.rodsInstalled || [];
+      document.getElementById('curtainRodDen').classList.toggle('hidden', !rods.includes('den'));
+      document.getElementById('curtainRodLiving').classList.toggle('hidden', !rods.includes('living'));
+      document.getElementById('curtainPanelsLayer').classList.toggle('hidden', !step.panelsHung);
+      document.getElementById('rotationRingLayer').classList.toggle('hidden', !step.showRotationRing);
+
+      // 4. Update Each Furniture Item
+      updateRectItem('elvarli', curPos.elvarli);
+      updateRectItem('bench', curPos.bench);
+      updateRectItem('bookcase', curPos.bookcase);
+      updateRectItem('console', curPos.console);
+      updateRectItem('smallShelf', curPos.smallShelf);
+      updateRectItem('brownDesk', curPos.brownDesk);
+      updateRectItem('blackDesk', curPos.blackDesk);
+
+      // Sofa (with optional On-Edge mode at Step 7)
+      const isEdge = step.allowSofaEdge && state.sofaOnEdge;
+      const sofaW = isEdge ? 28 : curPos.sofa.w;
+      const sofaX = curPos.sofa.x;
+      const sofaY = curPos.sofa.y;
+      const sofaH = curPos.sofa.h;
+      setAttrs('sofa-rect', { x: sofaX * S, y: sofaY * S, width: sofaW * S, height: sofaH * S });
+      setAttrs('sofa-back', { x: (sofaX + 1.5) * S, y: (sofaY + 1.5) * S, width: (isEdge ? 6 : 8) * S, height: (sofaH - 3) * S });
+      const sCx = (sofaX + sofaW / 2) * S;
+      const sCy = (sofaY + sofaH / 2) * S;
+      const sLbl = document.getElementById('sofa-label');
+      sLbl.setAttribute('x', sCx);
+      sLbl.setAttribute('y', sCy);
+      sLbl.setAttribute('transform', `rotate(-90 ${sCx} ${sCy})`);
+      document.getElementById('sofaEdgeBadge').classList.toggle('hidden', !isEdge);
+
+      // Rug (flat, half-rolled, or rolled)
+      const r = curPos.rug;
+      const rugFlat = document.getElementById('rug-flat');
+      const rugRoll = document.getElementById('rug-roll');
+      const rugLbl = document.getElementById('rug-label');
+      if (r.mode === 'flat') {
+        rugFlat.classList.remove('hidden');
+        rugRoll.classList.add('hidden');
+        setAttrs('rug-flat', { x: r.x * S, y: r.y * S, width: r.w * S, height: r.h * S });
+        rugLbl.setAttribute('x', (r.x + r.w / 2) * S);
+        rugLbl.setAttribute('y', (r.y + r.h / 2) * S);
+        rugLbl.textContent = r.w < r.h ? "8'×10' RUG (90°)" : "8' × 10' RUG";
+      } else if (r.mode === 'half') {
+        rugFlat.classList.remove('hidden');
+        rugRoll.classList.remove('hidden');
+        setAttrs('rug-flat', { x: r.x * S, y: r.y * S, width: 54 * S, height: r.h * S });
+        setAttrs('rug-roll', { x: 92 * S, y: r.y * S, width: 10 * S, height: r.h * S });
+        rugLbl.setAttribute('x', 70 * S);
+        rugLbl.setAttribute('y', (r.y + r.h / 2) * S);
+        rugLbl.textContent = "HALF-ROLLED";
+      } else {
+        rugFlat.classList.add('hidden');
+        rugRoll.classList.remove('hidden');
+        setAttrs('rug-roll', { x: r.x * S, y: r.y * S, width: 10 * S, height: r.h * S });
+        rugLbl.setAttribute('x', (r.x + 5) * S);
+        rugLbl.setAttribute('y', (r.y + r.h / 2) * S);
+        rugLbl.textContent = "ROLLED";
+      }
+      document.getElementById('speakerWire').classList.toggle('hidden', !r.wire);
+
+      // Swivel Chair
+      const sc = curPos.swivelChair;
+      setAttrs('swivelChair-circle', { cx: sc.cx * S, cy: sc.cy * S });
+      setAttrs('swivelChair-inner', { cx: sc.cx * S, cy: sc.cy * S });
+      setAttrs('swivelChair-label', { x: sc.cx * S, y: sc.cy * S - 3 });
+      setAttrs('swivelChair-sub', { x: sc.cx * S, y: sc.cy * S + 11 });
+
+      // Electronics Badge
+      const el = curPos.electronics;
+      setAttrs('elec-rect', { x: el.x * S, y: el.y * S });
+      const elLbl = document.getElementById('elec-label');
+      elLbl.setAttribute('x', el.x * S + 48);
+      elLbl.setAttribute('y', el.y * S + 14);
+      elLbl.textContent = el.label;
+
+      // 5. Highlight Active Items
+      const allIds = Object.keys(BASE_POS);
+      allIds.forEach(id => {
+        const g = document.getElementById(`item-${id}`);
+        if (g) g.classList.toggle('active-item', step.active.includes(id));
+      });
+
+      // 6. Render Ghost Outlines & Animated Arrows
+      const ghostLayer = document.getElementById('ghostLayer');
+      const arrowsLayer = document.getElementById('arrowsLayer');
+      ghostLayer.innerHTML = '';
+      arrowsLayer.innerHTML = '';
+
+      if (showGhosts) {
+        step.active.forEach(id => {
+          if (id === 'rug' || id === 'electronics') return;
+          const p = prevPos[id];
+          if (id === 'swivelChair') {
+            ghostLayer.innerHTML += `<circle cx="${p.cx * S}" cy="${p.cy * S}" r="72" fill="rgba(56,189,248,0.06)" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4" />`;
+          } else {
+            ghostLayer.innerHTML += `<rect x="${p.x * S}" y="${p.y * S}" width="${p.w * S}" height="${p.h * S}" rx="3" fill="rgba(56,189,248,0.06)" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4" />`;
+          }
+        });
+
+        (step.arrows || []).forEach(arr => {
+          const stroke = arr.color === 'amber' ? '#fbbf24' : '#38bdf8';
+          const marker = arr.color === 'amber' ? 'url(#arrowHeadAmber)' : 'url(#arrowHeadCyan)';
+          arrowsLayer.innerHTML += `
+            <path d="${arr.d}" fill="none" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" class="arrow-march" marker-end="${marker}" />
+          `;
+        });
+      }
+
+      // 7. Update Room Status HUD
+      updateRoomHud(curPos);
+
+      // 8. Update Side Runbook Panel
+      updateSidePanel(step);
+
+      // 9. Update Phase Bar & Timeline
+      renderPhaseBar();
+      renderTimeline();
+
+      // 10. Celebration Confetti on Step 16
+      if (step.celebrate) {
+        launchConfetti();
+      }
+    }
+
+    function updateRectItem(id, data) {
+      setAttrs(`${id}-rect`, {
+        x: data.x * S,
+        y: data.y * S,
+        width: data.w * S,
+        height: data.h * S
+      });
+      const lbl = document.getElementById(`${id}-label`);
+      if (lbl) {
+        const cx = (data.x + data.w / 2) * S;
+        const cy = (data.y + data.h / 2) * S;
+        lbl.setAttribute('x', cx);
+        lbl.setAttribute('y', cy + 3);
+        if (data.label) lbl.textContent = data.label;
+        if (data.vert) {
+          lbl.setAttribute('transform', `rotate(-90 ${cx} ${cy})`);
+        } else {
+          lbl.removeAttribute('transform');
+        }
+      }
+    }
+
+    function setAttrs(elId, attrs) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, v);
+      }
+    }
+
+    function updateRoomHud(pos) {
+      // Den occupancy: x >= 166 and y >= 74
+      let denCount = 0;
+      if (pos.brownDesk.x >= 166) denCount++;
+      if (pos.blackDesk.x >= 166) denCount++;
+      if (pos.smallShelf.x >= 166) denCount++;
+      if (pos.swivelChair.cx >= 166) denCount++;
+      if (pos.console.x >= 166) denCount++;
+      if (pos.sofa.x >= 166) denCount++;
+
+      // Living occupancy: y >= 100 and x < 166
+      let livCount = 0;
+      if (pos.sofa.x < 166) livCount++;
+      if (pos.console.x < 166) livCount++;
+      if (pos.brownDesk.x < 166 && pos.brownDesk.y >= 74) livCount++;
+      if (pos.blackDesk.x < 166 && pos.blackDesk.y >= 74) livCount++;
+      if (pos.swivelChair.cx < 166 && pos.swivelChair.cy >= 100) livCount++;
+
+      // Kitchen aisle: y < 44 and x >= 60 and x < 166
+      let kitCount = 0;
+      if (pos.elvarli.y < 44 && pos.elvarli.x < 166) kitCount++;
+      if (pos.smallShelf.y < 44 && pos.smallShelf.x < 166) kitCount++;
+      if (pos.brownDesk.y < 44 && pos.brownDesk.x < 166) kitCount++;
+
+      // Corridor: x < 60 and y < 74
+      let corLabel = 'CLEAR';
+      if (pos.swivelChair.cx < 60 && pos.swivelChair.cy < 74) corLabel = 'SWIVEL CHAIR';
+      else if (pos.bench.x < 60 && pos.bench.y < 74) corLabel = '48" BENCH';
+
+      const hudDen = document.getElementById('hudDen');
+      hudDen.textContent = denCount === 0 ? 'EMPTY ✓' : `${denCount} ITEMS`;
+      hudDen.className = `text-[11px] font-bold mono ${denCount === 0 ? 'text-emerald-300' : 'text-amber-300'}`;
+
+      const hudLiv = document.getElementById('hudLiving');
+      hudLiv.textContent = livCount === 0 ? 'EMPTY ✓' : `${livCount} ITEMS`;
+      hudLiv.className = `text-[11px] font-bold mono ${livCount === 0 ? 'text-emerald-300' : 'text-amber-300'}`;
+
+      const hudKit = document.getElementById('hudKitchen');
+      hudKit.textContent = kitCount === 0 ? 'CLEAR ✓' : `${kitCount} ITEM${kitCount > 1 ? 'S' : ''}`;
+      hudKit.className = `text-[11px] font-bold mono ${kitCount === 0 ? 'text-emerald-300' : 'text-sky-300'}`;
+
+      const hudCor = document.getElementById('hudCorridor');
+      hudCor.textContent = corLabel;
+      hudCor.className = `text-[11px] font-bold mono ${corLabel === 'CLEAR' ? 'text-emerald-300' : 'text-sky-300'}`;
+    }
+
+    function updateSidePanel(step) {
+      document.getElementById('cardStepBadge').textContent = step.code;
+      const phaseObj = PHASES.find(p => p.id === step.phase);
+      document.getElementById('cardPhaseLabel').textContent = phaseObj ? phaseObj.label : '';
+      document.getElementById('cardActionType').textContent = step.badge;
+      document.getElementById('cardTitle').textContent = step.title;
+      document.getElementById('cardDesc').textContent = step.desc;
+      document.getElementById('cardGuardrail').textContent = step.guardrail;
+
+      // Step counter & progress bar
+      document.getElementById('stepCounterText').textContent = `Step ${state.stepIdx + 1} / ${STEPS.length}`;
+      const pct = Math.round(((state.stepIdx + 1) / STEPS.length) * 100);
+      document.getElementById('stepProgressBar').style.width = `${pct}%`;
+
+      // Sofa Edge Widget
+      const sofaWidget = document.getElementById('sofaEdgeWidget');
+      sofaWidget.classList.toggle('hidden', !step.allowSofaEdge);
+      const sofaBtn = document.getElementById('sofaEdgeBtn');
+      if (sofaBtn) {
+        sofaBtn.textContent = state.sofaOnEdge ? 'Flat (36")' : 'Tip on Edge';
+      }
+
+      // Mop Timer Widget (Pause 1 & Pause 2)
+      const mopWidget = document.getElementById('mopTimerWidget');
+      if (step.pauseTasks) {
+        mopWidget.classList.remove('hidden');
+        const listEl = document.getElementById('pauseTasksList');
+        listEl.innerHTML = step.pauseTasks.map((t, idx) => {
+          const key = `${step.code}_${idx}`;
+          const checked = !!state.checkedPauseTasks[key];
+          return `
+            <label class="flex items-start gap-2 cursor-pointer select-none">
+              <input type="checkbox" ${checked ? 'checked' : ''} onchange="togglePauseTask('${key}')" class="mt-0.5 accent-emerald-400 rounded cursor-pointer" />
+              <span class="${checked ? 'line-through text-emerald-200/50' : ''}">${t}</span>
+            </label>
+          `;
+        }).join('');
+      } else {
+        mopWidget.classList.add('hidden');
+      }
+
+      // Mark Done Button
+      const isDone = !!state.completedSteps[step.code];
+      const doneBtn = document.getElementById('markDoneBtn');
+      document.getElementById('markDoneIcon').textContent = isDone ? '☑' : '☐';
+      document.getElementById('markDoneText').textContent = isDone ? 'Step Completed' : 'Mark Step Complete';
+      doneBtn.className = isDone
+        ? 'w-full py-2.5 rounded-lg font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-2 border bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+        : 'w-full py-2.5 rounded-lg font-bold text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-2 border bg-[#102a4c] hover:bg-sky-500/20 text-white border-sky-400/35';
+
+      // Overall % Done
+      const doneCount = Object.values(state.completedSteps).filter(Boolean).length;
+      const donePct = Math.round((doneCount / STEPS.length) * 100);
+      document.getElementById('progressBadge').textContent = `${donePct}% DONE`;
+      document.getElementById('completedCountLabel').textContent = `${doneCount} / ${STEPS.length} Done`;
+    }
+
+    function renderPhaseBar() {
+      const curPhase = STEPS[state.stepIdx].phase;
+      const bar = document.getElementById('phaseBar');
+      bar.innerHTML = PHASES.map(p => {
+        const active = p.id === curPhase;
+        return `
+          <button onclick="goToStep(${p.startIdx})" class="px-2.5 py-1 rounded-md text-[11px] font-bold mono whitespace-nowrap transition cursor-pointer ${
+            active
+              ? 'bg-sky-400 text-slate-950 shadow'
+              : 'bg-[#0b1c36] text-sky-200/80 border border-sky-400/25 hover:bg-sky-500/20'
+          }">
+            ${p.label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderTimeline() {
+      const container = document.getElementById('stepListContainer');
+      container.innerHTML = STEPS.map((s, idx) => {
+        const active = idx === state.stepIdx;
+        const done = !!state.completedSteps[s.code];
+        return `
+          <button onclick="goToStep(${idx})" id="timeline-item-${idx}" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
+            active
+              ? 'bg-sky-400/20 border border-sky-400 text-white font-semibold'
+              : 'hover:bg-sky-500/10 text-sky-200/80 border border-transparent'
+          }">
+            <div class="flex items-center gap-2 truncate">
+              <span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                active ? 'bg-sky-400 text-slate-950' : 'bg-[#071326] text-sky-300'
+              }">${s.code}</span>
+              <span class="truncate ${done ? 'line-through opacity-60' : ''}">${s.title}</span>
+            </div>
+            <span class="text-xs shrink-0 ${done ? 'text-emerald-400' : 'text-slate-600'}">${done ? '✓' : '○'}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION, AUTO-PLAY, THEME, TIMER & MODALS
+    // =========================================================================
+    function goToStep(idx) {
+      const clamped = Math.max(0, Math.min(STEPS.length - 1, idx));
+      if (clamped !== state.stepIdx) {
+        state.stepIdx = clamped;
+        playTone(clamped === STEPS.length - 1 ? 780 : 480, 0.05);
+        saveState();
+        render();
+        const itemEl = document.getElementById(`timeline-item-${clamped}`);
+        if (itemEl) itemEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }
+
+    function nextStep() {
+      if (state.stepIdx < STEPS.length - 1) goToStep(state.stepIdx + 1);
+      else stopAutoPlay();
+    }
+
+    function prevStep() {
+      if (state.stepIdx > 0) goToStep(state.stepIdx - 1);
+    }
+
+    function toggleCurrentStepDone() {
+      const code = STEPS[state.stepIdx].code;
+      state.completedSteps[code] = !state.completedSteps[code];
+      playTone(state.completedSteps[code] ? 660 : 340, 0.07);
+      saveState();
+      render();
+    }
+
+    function togglePauseTask(key) {
+      state.checkedPauseTasks[key] = !state.checkedPauseTasks[key];
+      playTone(600, 0.05);
+      saveState();
+      render();
+    }
+
+    function toggleSofaEdge() {
+      state.sofaOnEdge = !state.sofaOnEdge;
+      playTone(540, 0.06);
+      saveState();
+      render();
+    }
+
+    function toggleAutoPlay() {
+      if (autoPlayInterval) {
+        stopAutoPlay();
+      } else {
+        if (state.stepIdx === STEPS.length - 1) goToStep(0);
+        document.getElementById('playIcon').textContent = '⏸';
+        document.getElementById('playLabel').textContent = 'Pause Shuffle';
+        autoPlayInterval = setInterval(() => {
+          if (state.stepIdx < STEPS.length - 1) nextStep();
+          else stopAutoPlay();
+        }, 1400);
+      }
+    }
+
+    function stopAutoPlay() {
+      if (autoPlayInterval) {
+        clearInterval(autoPlayInterval);
+        autoPlayInterval = null;
+      }
+      document.getElementById('playIcon').textContent = '▶';
+      document.getElementById('playLabel').textContent = 'Play Full Shuffle';
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'cad' ? 'floor' : 'cad';
+      playTone(500, 0.05);
+      saveState();
+      render();
+    }
+
+    function applyThemeToSvg() {
+      const isCad = state.theme === 'cad';
+      document.getElementById('themeIcon').textContent = isCad ? '📐' : '🪵';
+      document.getElementById('themeLabel').textContent = isCad ? 'CAD Blueprint' : 'Floor View';
+      document.getElementById('svgBg').setAttribute('fill', isCad ? '#0b1c36' : '#18181b');
+      document.getElementById('svgGrid').setAttribute('opacity', isCad ? '1' : '0.18');
+      document.getElementById('roomFloor').setAttribute('fill', isCad ? '#0e2444' : 'url(#woodFloorPattern)');
+      document.getElementById('peninsulaRect').setAttribute('fill', isCad ? '#173863' : '#e2e8f0');
+    }
+
+    function toggleSound() {
+      state.soundOn = !state.soundOn;
+      document.getElementById('soundBtn').textContent = state.soundOn ? '🔊' : '🔇';
+      saveState();
+    }
+
+    function resetProgress() {
+      stopAutoPlay();
+      state.stepIdx = 0;
+      state.completedSteps = {};
+      state.checkedPauseTasks = {};
+      state.sofaOnEdge = false;
+      saveState();
+      render();
+    }
+
+    // Mop Timer Controls
+    function updateTimerDisplay() {
+      const m = Math.floor(timerSeconds / 60);
+      const s = timerSeconds % 60;
+      document.getElementById('timerDisplay').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById('timerStartBtn');
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        btn.textContent = 'Start';
+      } else {
+        btn.textContent = 'Pause';
+        timerInterval = setInterval(() => {
+          if (timerSeconds > 0) {
+            timerSeconds--;
+            updateTimerDisplay();
+          } else {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            btn.textContent = 'Done!';
+            playCelebrationChime();
+          }
+        }, 1000);
+      }
+    }
+
+    function resetTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      timerSeconds = 12 * 60;
+      document.getElementById('timerStartBtn').textContent = 'Start';
+      updateTimerDisplay();
+    }
+
+    // Tools Checklist Modal
+    function toggleToolsModal(show) {
+      document.getElementById('toolsModal').classList.toggle('hidden', !show);
+      if (show) renderToolsChecklist();
+    }
+
+    function renderToolsChecklist() {
+      const body = document.getElementById('toolsChecklistBody');
+      body.innerHTML = TOOLS_LIST.map(item => {
+        const checked = !!state.checkedTools[item.id];
+        return `
+          <label class="flex items-start gap-2.5 p-2 rounded-lg bg-[#071326] border border-sky-400/20 cursor-pointer">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleTool('${item.id}')" class="mt-0.5 accent-sky-400 rounded cursor-pointer" />
+            <span class="${checked ? 'line-through text-sky-300/50' : ''}">${item.text}</span>
+          </label>
+        `;
+      }).join('');
+      const count = Object.values(state.checkedTools).filter(Boolean).length;
+      document.getElementById('toolsCountBadge').textContent = `${count}/${TOOLS_LIST.length}`;
+    }
+
+    function toggleTool(id) {
+      state.checkedTools[id] = !state.checkedTools[id];
+      playTone(580, 0.05);
+      saveState();
+      renderToolsChecklist();
+    }
+
+    // Celebration Confetti (Step 16)
+    function launchConfetti() {
+      playCelebrationChime();
+      const canvas = document.getElementById('confettiCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+      const pieces = Array.from({ length: 75 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height * 0.5,
+        w: 6 + Math.random() * 6,
+        h: 4 + Math.random() * 5,
+        vy: 2 + Math.random() * 3.5,
+        vx: (Math.random() - 0.5) * 2.2,
+        rot: Math.random() * Math.PI,
+        color: ['#38bdf8', '#fbbf24', '#34d399', '#f472b6', '#ffffff'][Math.floor(Math.random() * 5)]
+      }));
+
+      let frames = 0;
+      function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += 0.08;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 130) requestAnimationFrame(frame);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // Keyboard & Touch Swipe Navigation
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+        nextStep();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        prevStep();
+      }
+    });
+
+    let touchStartX = 0;
+    const svgWrap = document.getElementById('svgContainer');
+    svgWrap.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+    svgWrap.addEventListener('touchend', e => {
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      if (Math.abs(dx) > 45) {
+        if (dx < 0) nextStep();
+        else prevStep();
+      }
+    }, { passive: true });
+
+    // Initialize App
+    window.onload = () => {
+      loadState();
+      document.getElementById('soundBtn').textContent = state.soundOn ? '🔊' : '🔇';
+      renderToolsChecklist();
+      updateTimerDisplay();
+      render();
+    };
+  </script>
+</body>
+</html>
